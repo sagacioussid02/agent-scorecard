@@ -21,6 +21,11 @@ window.SPONSOR_CONFIG = {
   //   end: "2026-12-31",
   // },
 
+  // The "This slot is open" line stays hidden before this UTC date, so the
+  // launch traffic sees the scores without an empty ad. A booked sponsor
+  // still shows on its own dates.
+  openSlotFrom: "2026-12-03",
+
   // Rate page. Price is per calendar month, one sponsor at a time.
   price: 49,
   currency: "USD",
@@ -58,6 +63,13 @@ window.SPONSOR_CONFIG = {
       logo: s.logo ? httpsOnly(s.logo) : null,
       tagline: s.tagline ? String(s.tagline).slice(0, 120) : "",
     };
+  };
+
+  // Whether to show the empty "This slot is open" line right now.
+  window.openSlotVisible = function (cfg, now) {
+    const from = day(cfg && cfg.openSlotFrom);
+    if (Number.isNaN(from)) return true;
+    return (now || new Date()).getTime() >= from;
   };
 
   // Where "Book the slot" goes: the Gumroad link if set, else an email.

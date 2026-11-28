@@ -172,6 +172,7 @@ td.crit { font: 400 0.78rem/1.4 var(--mono); color: var(--signal); }
 .sponsor .tag { color: var(--ink-2); }
 .sponsor .more { font-size: var(--s-1); color: var(--ink-2); }
 .sponsor.open { border-style: dashed; color: var(--ink-2); }
+.sponsor[hidden] { display: none; }
 
 footer { padding-block: 36px 48px; border-top: 1px solid var(--rule); font-size: var(--s-1); color: var(--ink-2); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 
@@ -267,7 +268,7 @@ footer { padding-block: 36px 48px; border-top: 1px solid var(--rule); font-size:
       </table>
     </div>
     <p class="table-note">Scored on 9 November 2026 with agent-scorecard 0.1.0. A grade with * is capped at C by a missing critical control; a dash means the layer doesn't apply because the app never calls tools. These are static signals, not a penetration test.</p>
-    <aside class="sponsor open" id="sponsor" aria-label="Sponsor">
+    <aside class="sponsor open" id="sponsor" aria-label="Sponsor" hidden>
       <span class="eyebrow">Presented by</span>
       <span class="who">This slot is open: one dev tool for agent builders, one month at a time.</span>
       <a class="more" href="sponsor.html">Sponsor this page</a>
@@ -355,7 +356,13 @@ document.getElementById("rows").innerHTML = data.map(([repo, what, score, grade,
 (() => {
   const s = window.activeSponsor && window.activeSponsor(window.SPONSOR_CONFIG);
   const el = document.getElementById("sponsor");
-  if (!s || !el) return;
+  if (!el) return;
+  if (!s) {
+    // No sponsor: show the "slot is open" line only from openSlotFrom on.
+    if (window.openSlotVisible && window.openSlotVisible(window.SPONSOR_CONFIG)) el.hidden = false;
+    return;
+  }
+  el.hidden = false;
   el.classList.remove("open");
   el.innerHTML = '<span class="eyebrow">Presented by</span><span class="who"></span><a class="more" href="sponsor.html">Sponsor</a>';
   const who = el.querySelector(".who");

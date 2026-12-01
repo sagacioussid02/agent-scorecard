@@ -24,7 +24,7 @@ window.SPONSOR_CONFIG = {
   // The "This slot is open" line stays hidden before this UTC date, so the
   // launch traffic sees the scores without an empty ad. A booked sponsor
   // still shows on its own dates.
-  openSlotFrom: "2026-12-03",
+  openSlotFrom: "2026-12-10",
 
   // Rate page. Price is per calendar month, one sponsor at a time.
   price: 49,

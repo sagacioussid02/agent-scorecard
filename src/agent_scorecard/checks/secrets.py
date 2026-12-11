@@ -24,6 +24,10 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"\s*[:=]\s*['\"]([A-Za-z0-9_\-+/=]{24,})['\"]")),
 )
 _PLACEHOLDER = re.compile(r"(?i)(x{4,}|your|example|placeholder|changeme|dummy|fake|sample|test|redacted|<|\$\{|\*{3,}|0{8,}|1234)")
+# Inline markers a secret scanner reads as "reviewed, not a secret". A repo that runs one of
+# these scanners has already looked at the value, so the scanner should not cap its grade.
+_ALLOW_MARKER = re.compile(
+    r"(?i)(gitleaks:allow|pragma:\s*allowlist[ -]secret|trufflehog:ignore|ggignore|\bnosec\b)")
 _EXAMPLE_FILE = re.compile(r"(?i)(\.example|\.sample|\.template|example\.|sample\.|\.dist)($|\.)")
 
 
@@ -42,7 +46,14 @@ def _redact(text: str, start: int, end: int) -> str:
     return text[:start] + secret[:6] + "…[redacted]" + text[end:]
 
 
-def find_secrets(ctx: ScanContext) -> list[Evidence]:
+def _allowed(text: str, line_start: int, line_end: int) -> bool:
+    """True when the match's line, or the line just above it, carries a scanner's allow marker."""
+    prev_start = text.rfind("\n", 0, max(line_start - 1, 0)) + 1 if line_start else line_start
+    return bool(_ALLOW_MARKER.search(text[prev_start:line_end]))
+
+
+def find_secrets(ctx: ScanContext, allowed: list[Evidence] | None = None) -> list[Evidence]:
+    """Secret-shaped values. Ones a repo marked as reviewed go to `allowed` instead."""
     out: list[Evidence] = []
     for f in ctx.index.select((FileKind.CODE, FileKind.CONFIG, FileKind.CI), production_only=False):
         if _EXAMPLE_FILE.search(f.name) or f.lang == "lock":
@@ -67,8 +78,12 @@ def find_secrets(ctx: ScanContext) -> list[Evidence]:
                 if m.groups():
                     s, e = m.start(1) - line_start, m.end(1) - line_start
                 snippet = f"{label}: " + _redact(line, s, e).strip()[:120]
-                out.append(Evidence(f.path, f.text.count("\n", 0, m.start()) + 1, snippet,
-                                    negative=True))
+                lineno = f.text.count("\n", 0, m.start()) + 1
+                if _allowed(f.text, line_start, line_end if line_end != -1 else len(f.text)):
+                    if allowed is not None:
+                        allowed.append(Evidence(f.path, lineno, snippet))
+                    continue
+                out.append(Evidence(f.path, lineno, snippet, negative=True))
     return out
 
 
@@ -78,14 +93,17 @@ def find_secrets(ctx: ScanContext) -> list[Evidence]:
         "they read the repo and can paste the key anywhere.",
     look_for="Provider key formats (Anthropic, OpenAI, AWS, GitHub, Slack, Google, Stripe), "
              "private keys, and long literal values assigned to api_key / token / password, "
-             "plus committed .env files. Matches are redacted in the report.",
+             "plus committed .env files. Matches are redacted in the report. Values marked "
+             "gitleaks:allow, pragma: allowlist secret, trufflehog:ignore, ggignore or nosec "
+             "count as reviewed.",
     full="Nothing that looks like a live secret is committed.",
     partial="Secret-shaped values appear only in tests or examples; confirm they are fake.",
     fix="Rotate anything found, move it to the environment or a secret manager, and purge "
         "it from history.",
 )
 def no_committed_secrets(ctx: ScanContext) -> Outcome:
-    hits = find_secrets(ctx)
+    allowed: list[Evidence] = []
+    hits = find_secrets(ctx, allowed)
     env_files = [Evidence(f.path, 1, "committed .env file", negative=True) for f in ctx.index.files
                  if re.search(r"(^|/)\.env(\.[\w-]+)?$", f.path) and not _EXAMPLE_FILE.search(f.name)
                  and re.search(r"(?im)^\s*\w*(KEY|TOKEN|SECRET|PASSWORD)\w*\s*=\s*\S{8,}", f.text)]
@@ -94,6 +112,9 @@ def no_committed_secrets(ctx: ScanContext) -> Outcome:
         return Outcome(Status.MISSING, f"{len(prod)} likely secret(s) committed in non-test files.", tuple(prod))
     if hits:
         return Outcome(Status.PARTIAL, f"{len(hits)} secret-shaped value(s) in tests or examples; confirm they are fake.", tuple(hits))
+    if allowed:
+        return Outcome(Status.PASS, f"No committed secrets detected; {len(allowed)} value(s) are marked "
+                                    "as reviewed by the repo's secret scanner.", tuple(allowed[:3]))
     return Outcome(Status.PASS, "No committed secrets detected.")
 
 

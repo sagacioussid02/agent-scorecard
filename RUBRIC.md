@@ -213,7 +213,7 @@
 
 **Why it matters.** A key in the repo is a key in every clone, fork and CI log. Agents make it worse: they read the repo and can paste the key anywhere.
 
-**What the scanner looks for.** Provider key formats (Anthropic, OpenAI, AWS, GitHub, Slack, Google, Stripe), private keys, and long literal values assigned to api_key / token / password, plus committed .env files. Matches are redacted in the report.
+**What the scanner looks for.** Provider key formats (Anthropic, OpenAI, AWS, GitHub, Slack, Google, Stripe), private keys, and long literal values assigned to api_key / token / password, plus committed .env files. Matches are redacted in the report. Values marked gitleaks:allow, pragma: allowlist secret, trufflehog:ignore, ggignore or nosec count as reviewed.
 
 - **Pass:** Nothing that looks like a live secret is committed.
 - **Partial:** Secret-shaped values appear only in tests or examples; confirm they are fake.

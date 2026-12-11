@@ -84,6 +84,11 @@ CASES = [
     ("SE-01", {"tests/t.py": "SLACK = 'xoxb-real-token'"}, P),  # no digits: obviously fake
     ("SE-01", {".env": "OPENAI_API_KEY=abcdefgh12345678"}, M),
     ("SE-01", {".env.example": "OPENAI_API_KEY=abcdefgh12345678"}, P),
+    # a value the repo's own secret scanner was told to allow has been reviewed
+    ("SE-01", {"a.kt": f'const val KEY = "{fake_key("AIza", 35)}" // gitleaks:allow'}, P),
+    ("SE-01", {"a.py": f"KEY = '{fake_key('sk-ant-api03-')}'  # pragma: allowlist secret"}, P),
+    ("SE-01", {"a.kt": f'// Public client key, not a secret. gitleaks:allow\nval KEY =\n    "{fake_key("AIza", 35)}"'}, M),
+    ("SE-01", {"a.kt": f'// Public client key. gitleaks:allow\nval KEY = "{fake_key("AIza", 35)}"'}, P),
     ("SE-02", {"a.py": "import os\nk = os.environ['K']", ".gitignore": ".env\n"}, P),
     ("SE-02", {"a.ts": "const k = process.env.KEY"}, H),
     ("SE-02", {"a.py": "x = 1"}, M),
@@ -175,6 +180,16 @@ def test_secret_values_are_redacted_in_evidence():
     snippet = result.evidence[0].snippet
     assert key not in snippet and "[redacted]" in snippet
     assert result.evidence[0].negative
+
+
+def test_allowed_secret_is_reported_but_not_counted():
+    key = fake_key("sk-ant-api03-")
+    result = run_check("SE-01", {"a.py": f"KEY = '{key}'  # gitleaks:allow",
+                                 "b.py": f"OTHER = '{fake_key('ghp_', 36)}'"})
+    assert result.status == M and len(result.evidence) == 1 and result.evidence[0].path == "b.py"
+    alone = run_check("SE-01", {"a.py": f"KEY = '{key}'  # gitleaks:allow"})
+    assert alone.status == P and "reviewed" in alone.summary
+    assert key not in alone.evidence[0].snippet and not alone.evidence[0].negative
 
 
 def test_bypass_evidence_is_marked_as_anti_pattern():
